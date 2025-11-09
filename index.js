@@ -5,12 +5,15 @@ import fs from "fs";
 import cors from "cors";
 import path from "path";
 import { GoogleGenAI } from "@google/genai";
+import { fileURLToPath } from "url";
 
+const __filename = fileURLToPath(import.meta.url)
+const __dirname = path.dirname(__filename)
 dotenv.config();
 const app = express();
 app.use(express.json());
 app.use(cors());
-app.use(express.static('public'));
+app.use(express.static(path.join(__dirname, 'public')));
 
 const genAI = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
 const MODEL_NAME = "gemini-2.5-flash";;
@@ -24,25 +27,38 @@ app.listen(PORT, () => {
     console.log(`✅ Gemini API server running at http://localhost:${PORT}`);
 });
 
-app.post("/api/chat", async (req, res) => {
-    const { message } = req.body;
-
-    if (!message?.trim()) {
-        return res.status(400).json({ error: "Message is required" });
-    }
-
-    try {
-        const model = genAI.getGenerativeModel({ model: MODEL_NAME });
-        const result = await model.generateContent(message);
-        const response = await result.response;
-
-        res.json({ output: response.text() });
-    } catch (error) {
-        console.error("Chat error:", error);
-        res.status(500).json({ error: error.message });
-    }
+app.get("/", (req, res) => {
+  res.sendFile(path.join(__dirname, "public", "index.html"));
 });
 
+app.post('/api/chat', async (req, res) => {
+    const { messages } = req.body;
+  
+    try {
+      if (!Array.isArray(messages)) throw new Error('messages must be an array!');
+  
+      const contents = messages.map(({ role, content }) => ({
+        role,
+        parts: [
+          {
+            text: content
+          }
+        ]
+      }));
+      
+      const response = await genAI.models.generateContent({
+        model: MODEL_NAME,
+        contents
+      });
+  
+      // ✅ FIX UTAMA: JANGAN pakai response.response.text()
+      res.status(200).json({ result: response.text });
+  
+    } catch (e) {
+      res.status(500).json({ error: e.message });
+    }
+  });
+  
 app.post("/generate-text", async (req, res) => {
     const { prompt } = req.body;
     if (!prompt?.trim()) {
